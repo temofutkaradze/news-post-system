@@ -2,7 +2,7 @@
 import { circleRect } from './geometry.js';
 export const photoSlot=()=>({source:null,mask:null,region:null,focal:{x:.5,y:.5,zoom:1},revision:0});
 let nextId=0;
-export function createCircle(){const number=++nextId;return {...photoSlot(),id:`circle-${number}`,label:`Circle ${number}`,focal:{x:.5,y:.3,zoom:1},layout:{x:30,y:22,size:40,border:7},pop:false,smart:false,popHeight:50};}
+export function createCircle(){const number=++nextId;return {...photoSlot(),id:`circle-${number}`,label:`Circle ${number}`,focal:{x:.5,y:.3,zoom:1},layout:{x:30,y:22,size:40,border:4},pop:false,smart:false,popHeight:50};}
 export function createState(){
   const first=createCircle();
   const state={background:photoSlot(),circles:[first],activeId:first.id,selectedIds:new Set([first.id])};

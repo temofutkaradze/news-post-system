@@ -170,7 +170,7 @@ document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copy($(b.datas
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{setMode(b.dataset.mode);sync();});
 $('before').onclick=()=>{plain=!plain;$('before').setAttribute('aria-pressed',plain);$('before').classList.toggle('selected',plain);$('before').textContent=plain?'Show effects':'Compare original';draw();};
 $('left').onclick=()=>{state.layout.x=30;sync();draw();};$('right').onclick=()=>{state.layout.x=70;sync();draw();};
-$('reset-layout').onclick=()=>{if(mode==='background')state.background.focal={x:.5,y:.5,zoom:1};else{state.layout={x:30,y:22,size:40,border:7};state.circle.focal={x:.5,y:.3,zoom:1};}sync();draw();};
+$('reset-layout').onclick=()=>{if(mode==='background')state.background.focal={x:.5,y:.5,zoom:1};else{state.layout={x:30,y:22,size:40,border:4};state.circle.focal={x:.5,y:.3,zoom:1};}sync();draw();};
 $('size').oninput=e=>{state.layout.size=+e.target.value;sync();draw();};$('zoom').oninput=e=>{currentFocal().zoom=+e.target.value;sync();draw();};
 for(const [id,key] of [['circle-x','x'],['circle-y','y']])$(id).oninput=e=>{state.layout[key]=clamp(Number(e.target.value)||0,0,100);draw();};
 for(const [id,key] of [['focal-x','x'],['focal-y','y']])$(id).oninput=e=>{currentFocal()[key]=clamp(Number(e.target.value)||0,0,100)/100;draw();};
