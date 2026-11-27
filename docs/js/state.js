@@ -2,7 +2,7 @@
 import { circleRect, roundedRect } from './geometry.js?v=rounded-rectangle-1';
 export const photoSlot=()=>({source:null,mask:null,region:null,focal:{x:.5,y:.5,zoom:1},revision:0});
 let nextId=0;
-export function createCircle(){const number=++nextId;return {...photoSlot(),id:`circle-${number}`,label:`Circle ${number}`,shape:'circle',focal:{x:.5,y:.3,zoom:1},rectFocal:{x:.5,y:.5,zoom:1},circleLayout:null,rectLayout:null,layout:{x:30,y:22,size:40,border:4,rectHeight:32,radius:30},pop:false,smart:false,popHeight:50};}
+export function createCircle(){const number=++nextId;return {...photoSlot(),id:`circle-${number}`,label:`Circle ${number}`,whiteBorder:true,shape:'circle',focal:{x:.5,y:.3,zoom:1},rectFocal:{x:.5,y:.5,zoom:1},circleLayout:null,rectLayout:null,layout:{x:30,y:22,size:40,border:4,rectHeight:32,radius:30},pop:false,smart:false,popHeight:50};}
 export function createState(){
   const first=createCircle();
   const state={background:photoSlot(),circles:[first],activeId:first.id,selectedIds:new Set([first.id])};

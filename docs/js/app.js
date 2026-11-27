@@ -3,10 +3,10 @@
 import { WIDTH, HEIGHT, clamp, fit, contain, cropTags, circleRect, roundedRect } from './geometry.js?v=rounded-rectangle-1';
 import { loadImage, disposeSource, inferenceInput, save } from './images.js?v=rounded-rectangle-1';
 import { maskFromImage } from './masks.js';
-import { Renderer, exportPoster, exportCutout } from './render.js?v=rounded-rectangle-1';
+import { Renderer, exportPoster, exportCutout } from './render.js?v=white-border-1';
 import { Segmenter } from './segmentation.js';
 import { MaskEditor } from './mask-editor.js';
-import { createState, addCircle, selectCircle, removeCircle, reorderCircle, bulkEffect, hitCircle, projectEstimate, projectBudget } from './state.js?v=rounded-rectangle-1';
+import { createState, addCircle, selectCircle, removeCircle, reorderCircle, bulkEffect, hitCircle, projectEstimate, projectBudget } from './state.js?v=white-border-1';
 import { CircleList } from './circle-list.js';
 
 const $=id=>document.getElementById(id);
@@ -39,6 +39,7 @@ function sync(){
   $('bulk-actions').hidden=state.selectedIds.size<2;$('bulk-pop-actions').hidden=!state.circles.some(c=>state.selectedIds.has(c.id)&&c.shape!=='rounded-rectangle');$('bulk-count').textContent=`Apply to ${state.selectedIds.size} selected circles`;
   $('pop-height').value=state.popHeight;
   $('empty').hidden=!!(state.background.source||state.circle.source);
+  $('white-border').checked=state.circle.whiteBorder!==false;
   $('pop-toggle').checked=state.pop;$('smart-toggle').checked=state.smart;
   $('size').value=state.layout.size;$('size-value').value=state.layout.size+'%';
   $('rect-height').value=state.layout.rectHeight??32;$('rect-height-value').value=(state.layout.rectHeight??32)+'%';$('rect-radius').value=state.layout.radius??30;$('radius-value').value=(state.layout.radius??30)+' px';
@@ -167,6 +168,7 @@ for(const [id,key,slotName] of [['pop-toggle','pop','circle'],['smart-toggle','s
 };
 $('pop-height').oninput=e=>{state.popHeight=+e.target.value;sync();draw();};
 $('secondary-shape').onchange=e=>{const c=state.circle;if(e.target.value==='rounded-rectangle'&&c.shape!=='rounded-rectangle'){c.circleLayout={...c.layout};c.shape='rounded-rectangle';c.layout=c.rectLayout?{...c.rectLayout}:{...c.layout,rectHeight:rectangleHeight(c),radius:c.layout.radius??30};if(!c.rectLayout)c.layout.y=Math.max(c.layout.y,c.layout.rectHeight/2+1);}else if(e.target.value==='circle'&&c.shape==='rounded-rectangle'){c.rectLayout={...c.layout};c.shape='circle';c.layout=c.circleLayout?{...c.layout,...c.circleLayout}:{...c.layout};c.circleLayout=null;}sync();draw();status(c.shape==='rounded-rectangle'?'Rounded rectangle selected. The full secondary image is contained without cropping.':'Circle selected. Existing Circle Pop-out settings are restored.');};
+$('white-border').onchange=e=>{state.circle.whiteBorder=e.target.checked;draw();};
 $('rect-height').oninput=e=>{state.layout.rectHeight=+e.target.value;sync();draw();};$('rect-radius').oninput=e=>{state.layout.radius=+e.target.value;sync();draw();};
 $('cutout-file').onchange=e=>{if(e.target.files[0])importCutout(e.target.files[0]);e.target.value='';};
 $('import-mask').onclick=importAdvanced;

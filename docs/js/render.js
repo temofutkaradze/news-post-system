@@ -34,11 +34,11 @@ export class Renderer {
       const cr={...f,x:f.x+r.x,y:f.y+r.y};
       if(rectangular){
         l.save();roundedPath(l,r,circle.layout.radius??30);l.clip();image(l,ci.bitmap,cr);l.restore();
-        l.strokeStyle='#fff';l.lineWidth=circle.layout.border;roundedPath(l,r,circle.layout.radius??30);l.stroke();
+        if(circle.whiteBorder!==false){l.strokeStyle='#fff';l.lineWidth=circle.layout.border;roundedPath(l,r,circle.layout.radius??30);l.stroke();}
       }else{
         // Keep the original circular photo, border and crop path unchanged.
         l.save();l.beginPath();l.arc(r.x+r.w/2,r.y+r.h/2,r.w/2,0,Math.PI*2);l.clip();image(l,ci.bitmap,cr);l.restore();
-        l.strokeStyle='#fff';l.lineWidth=circle.layout.border;l.beginPath();l.arc(r.x+r.w/2,r.y+r.h/2,r.w/2+circle.layout.border/2,0,Math.PI*2);l.stroke();
+        if(circle.whiteBorder!==false){l.strokeStyle='#fff';l.lineWidth=circle.layout.border;l.beginPath();l.arc(r.x+r.w/2,r.y+r.h/2,r.w/2+circle.layout.border/2,0,Math.PI*2);l.stroke();}
       }
       if(!plain&&!rectangular&&circle.pop&&circle.mask){
         // Cutout RGB is taken from the original inset, not the segmentation output.
