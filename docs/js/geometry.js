@@ -13,6 +13,20 @@ export function circleRect(state) {
   const d = WIDTH * state.size / 100;
   return { x: WIDTH * state.x / 100 - d / 2, y: HEIGHT * state.y / 100 - d / 2, w: d, h: d };
 }
+/** Canonical rectangle frame; width uses the existing size control and height is independently adjustable. */
+export function roundedRect(layout) {
+  const w = WIDTH * layout.size / 100, h = HEIGHT * (layout.rectHeight ?? 32) / 100;
+  return { x: WIDTH * layout.x / 100 - w / 2, y: HEIGHT * layout.y / 100 - h / 2, w, h };
+}
+/** Contain the complete source image by default; zoom may intentionally crop after user adjustment. */
+export function contain(width, height, boxWidth, boxHeight, focal) {
+  const scale = Math.min(boxWidth / width, boxHeight / height) * focal.zoom;
+  const w = width * scale, h = height * scale;
+  const minX = Math.min(0, boxWidth - w), maxX = Math.max(0, boxWidth - w);
+  const minY = Math.min(0, boxHeight - h), maxY = Math.max(0, boxHeight - h);
+  return { x: clamp(boxWidth / 2 - focal.x * w, minX, maxX),
+    y: clamp(boxHeight / 2 - focal.y * h, minY, maxY), w, h };
+}
 export function sourcePoint(x, y, rect, source) {
   return { x: (x - rect.x) / rect.w * source.width, y: (y - rect.y) / rect.h * source.height };
 }

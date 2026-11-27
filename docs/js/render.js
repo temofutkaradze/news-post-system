@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { WIDTH, HEIGHT, fit, circleRect } from './geometry.js';
+import { WIDTH, HEIGHT, fit, contain, circleRect, roundedRect } from './geometry.js?v=rounded-rectangle-1';
 import { canvas, releaseCanvas, toBlob } from './images.js';
 import { missingMasks } from './state.js';
 const image=(g,bitmap,r)=>g.drawImage(bitmap,r.x,r.y,r.w,r.h);
+function roundedPath(g,r,radius){
+  const q=Math.max(0,Math.min(radius,r.w/2,r.h/2));
+  g.beginPath();g.moveTo(r.x+q,r.y);g.lineTo(r.x+r.w-q,r.y);g.arcTo(r.x+r.w,r.y,r.x+r.w,r.y+q,q);
+  g.lineTo(r.x+r.w,r.y+r.h-q);g.arcTo(r.x+r.w,r.y+r.h,r.x+r.w-q,r.y+r.h,q);
+  g.lineTo(r.x+q,r.y+r.h);g.arcTo(r.x,r.y+r.h,r.x,r.y+r.h-q,q);
+  g.lineTo(r.x,r.y+q);g.arcTo(r.x,r.y,r.x+q,r.y,q);g.closePath();
+}
 
 /** One geometry and layer order for preview and both export sizes. Original RGB only. */
 export class Renderer {
@@ -20,10 +27,20 @@ export class Renderer {
       const ci=circle.source;if(!ci)continue;
       // Reuse scratch surfaces instead of retaining a full-poster canvas per inset.
       l.clearRect(0,0,WIDTH,HEIGHT);cut.clearRect(0,0,WIDTH,HEIGHT);
-      const r=circleRect(circle.layout),f=fit(ci.width,ci.height,r.w,r.h,circle.focal),cr={...f,x:f.x+r.x,y:f.y+r.y};
-      l.save();l.beginPath();l.arc(r.x+r.w/2,r.y+r.h/2,r.w/2,0,Math.PI*2);l.clip();image(l,ci.bitmap,cr);l.restore();
-      l.strokeStyle='#fff';l.lineWidth=circle.layout.border;l.beginPath();l.arc(r.x+r.w/2,r.y+r.h/2,r.w/2+circle.layout.border/2,0,Math.PI*2);l.stroke();
-      if(!plain&&circle.pop&&circle.mask){
+      const rectangular=circle.shape==='rounded-rectangle';
+      const r=rectangular?roundedRect(circle.layout):circleRect(circle.layout);
+      const photoFocal=rectangular?(circle.rectFocal||{x:.5,y:.5,zoom:1}):circle.focal;
+      const f=rectangular?contain(ci.width,ci.height,r.w,r.h,photoFocal):fit(ci.width,ci.height,r.w,r.h,circle.focal);
+      const cr={...f,x:f.x+r.x,y:f.y+r.y};
+      if(rectangular){
+        l.save();roundedPath(l,r,circle.layout.radius??30);l.clip();image(l,ci.bitmap,cr);l.restore();
+        l.strokeStyle='#fff';l.lineWidth=circle.layout.border;roundedPath(l,r,circle.layout.radius??30);l.stroke();
+      }else{
+        // Keep the original circular photo, border and crop path unchanged.
+        l.save();l.beginPath();l.arc(r.x+r.w/2,r.y+r.h/2,r.w/2,0,Math.PI*2);l.clip();image(l,ci.bitmap,cr);l.restore();
+        l.strokeStyle='#fff';l.lineWidth=circle.layout.border;l.beginPath();l.arc(r.x+r.w/2,r.y+r.h/2,r.w/2+circle.layout.border/2,0,Math.PI*2);l.stroke();
+      }
+      if(!plain&&!rectangular&&circle.pop&&circle.mask){
         // Cutout RGB is taken from the original inset, not the segmentation output.
         image(cut,ci.bitmap,cr);cut.globalCompositeOperation='destination-in';image(cut,circle.mask.paintCanvas(),cr);cut.globalCompositeOperation='source-over';
         l.save();l.beginPath();l.rect(0,0,WIDTH,Math.max(0,r.y+r.h*circle.popHeight/100));l.clip();l.drawImage(this.cut,0,0,WIDTH,HEIGHT);l.restore();

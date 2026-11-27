@@ -1,12 +1,12 @@
 // News Post Studio — Copyright (C) 2026 temofutkaradze
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { WIDTH, HEIGHT, clamp, fit, cropTags, circleRect } from './geometry.js';
-import { loadImage, disposeSource, inferenceInput, save } from './images.js?v=multi-circle-1';
+import { WIDTH, HEIGHT, clamp, fit, contain, cropTags, circleRect, roundedRect } from './geometry.js?v=rounded-rectangle-1';
+import { loadImage, disposeSource, inferenceInput, save } from './images.js?v=rounded-rectangle-1';
 import { maskFromImage } from './masks.js';
-import { Renderer, exportPoster, exportCutout } from './render.js?v=multi-circle-1';
+import { Renderer, exportPoster, exportCutout } from './render.js?v=rounded-rectangle-1';
 import { Segmenter } from './segmentation.js';
 import { MaskEditor } from './mask-editor.js';
-import { createState, addCircle, selectCircle, removeCircle, reorderCircle, bulkEffect, hitCircle, projectEstimate, projectBudget } from './state.js';
+import { createState, addCircle, selectCircle, removeCircle, reorderCircle, bulkEffect, hitCircle, projectEstimate, projectBudget } from './state.js?v=rounded-rectangle-1';
 import { CircleList } from './circle-list.js';
 
 const $=id=>document.getElementById(id);
@@ -18,23 +18,30 @@ const editor=new MaskEditor($('mask-editor'),()=>{sync();draw();});
 const circlesUI=new CircleList($('circle-list'),(id,extend)=>{selectCircle(state,id,extend);if(mode==='background')setMode('layout');sync();draw();});
 
 function status(message,error=false){$('status').textContent=message;$('status').classList.toggle('error',error);}
+function rectangleHeight(circle,source=circle.source,size=circle.layout.size){if(!source?.width||!source?.height)return 32;return clamp(WIDTH*size*source.height/(source.width*HEIGHT),8,100);}
+function resizedLayout(circle,value){const previous=circle.layout.size,next=clamp(value,15,80);if(circle.shape==='rounded-rectangle'&&previous>0)circle.layout.rectHeight=clamp(circle.layout.rectHeight*next/previous,8,100);circle.layout.size=next;}
 function draw(){if(frame)return;frame=requestAnimationFrame(()=>{
   frame=0;renderer.render($('poster'),state,{plain,scale:.5});
   // Editor-only selection guides are deliberately outside the export compositor.
-  if(state.circles.filter(c=>c.source).length>1&&!plain){const g=$('poster').getContext('2d');g.save();g.setLineDash([6,5]);g.lineWidth=2;g.strokeStyle='#d3fa79';for(const c of state.circles)if(c.source&&state.selectedIds.has(c.id)){const r=circleRect(c.layout);g.beginPath();g.arc(r.x+r.w/2,r.y+r.h/2,r.w/2+c.layout.border+6,0,Math.PI*2);g.stroke();}g.restore();}
+  if(state.circles.filter(c=>c.source).length>1&&!plain){const g=$('poster').getContext('2d');g.save();g.setLineDash([6,5]);g.lineWidth=2;g.strokeStyle='#d3fa79';for(const c of state.circles)if(c.source&&state.selectedIds.has(c.id)){if(c.shape==='rounded-rectangle'){const r=roundedRect(c.layout);g.strokeRect(r.x-c.layout.border-6,r.y-c.layout.border-6,r.w+2*(c.layout.border+6),r.h+2*(c.layout.border+6));}else{const r=circleRect(c.layout);g.beginPath();g.arc(r.x+r.w/2,r.y+r.h/2,r.w/2+c.layout.border+6,0,Math.PI*2);g.stroke();}}g.restore();}
 });}
-function currentFocal(){return state[mode==='background'?'background':'circle'].focal;}
+function currentFocal(){if(mode==='background')return state.background.focal;return state.circle.shape==='rounded-rectangle'?(state.circle.rectFocal||{x:.5,y:.5,zoom:1}):state.circle.focal;}
 function setMode(next){mode=next;document.querySelectorAll('[data-mode]').forEach(button=>{const selected=button.dataset.mode===mode;button.classList.toggle('selected',selected);button.setAttribute('aria-pressed',selected);});}
 function sync(){
   circlesUI.render(state);$('active-circle').textContent=`Editing ${state.circle.label}`;
-  $('circle-controls-title').textContent=state.circles.length>1?`${state.circle.label} · layout`:'Circle & layout';
   $('remove-circle').textContent=`Delete ${state.circle.label}`;
+  const rectangular=state.circle.shape==='rounded-rectangle';$('secondary-shape').value=state.circle.shape;
+  $('rounded-controls').hidden=!rectangular;$('circle-popout-controls').hidden=rectangular;
+  $('size-label').textContent=rectangular?'Rectangle width':'Circle size';$('position-x-name').textContent=rectangular?'Rectangle center X %':'Circle X %';$('position-y-name').textContent=rectangular?'Rectangle center Y %':'Circle Y %';
+  $('circle-controls-title').textContent=rectangular?'Rounded rectangle & layout':state.circles.length>1?`${state.circle.label} · layout`:'Circle & layout';
+  $('modes').querySelector('[data-mode="layout"]').textContent=rectangular?'Move image':'Move circle';$('circle-file').parentElement.querySelector('strong').textContent=rectangular?'Secondary image':'Circle photo';
   $('mask-target').querySelector('option[value="circle"]').textContent=`${state.circle.label} subject`;
-  $('bulk-actions').hidden=state.selectedIds.size<2;$('bulk-count').textContent=`Apply to ${state.selectedIds.size} selected circles`;
+  $('bulk-actions').hidden=state.selectedIds.size<2;$('bulk-pop-actions').hidden=!state.circles.some(c=>state.selectedIds.has(c.id)&&c.shape!=='rounded-rectangle');$('bulk-count').textContent=`Apply to ${state.selectedIds.size} selected circles`;
   $('pop-height').value=state.popHeight;
   $('empty').hidden=!!(state.background.source||state.circle.source);
   $('pop-toggle').checked=state.pop;$('smart-toggle').checked=state.smart;
   $('size').value=state.layout.size;$('size-value').value=state.layout.size+'%';
+  $('rect-height').value=state.layout.rectHeight??32;$('rect-height-value').value=(state.layout.rectHeight??32)+'%';$('rect-radius').value=state.layout.radius??30;$('radius-value').value=(state.layout.radius??30)+' px';
   $('zoom').value=currentFocal().zoom;$('zoom-value').value=currentFocal().zoom.toFixed(2)+'×';
   $('circle-x').value=Math.round(state.layout.x);$('circle-y').value=Math.round(state.layout.y);
   $('focal-x').value=Math.round(currentFocal().x*100);$('focal-y').value=Math.round(currentFocal().y*100);
@@ -82,6 +89,7 @@ async function replacePhoto(key,file){
     if(revision!==target.revision){disposeSource(source);return;}
     disposeSource(target.source);target.mask?.dispose();target.source=source;target.mask=null;target.region=null;
     target.focal={x:.5,y:key==='circle'?.3:.5,zoom:1};
+    if(key==='circle'){target.rectFocal={x:.5,y:.5,zoom:1};target.rectLayout=null;if(target.shape==='rounded-rectangle')target.layout.rectHeight=rectangleHeight(target,source);}
     if(key==='circle')target.pop=false;
     status('Original photograph loaded. Position your circle, then enable an effect when you want it.');sync();draw();
   }catch(error){if(revision===target.revision)status(error.message,true);}
@@ -158,6 +166,8 @@ for(const [id,key,slotName] of [['pop-toggle','pop','circle'],['smart-toggle','s
   state[key]=e.target.checked;sync();draw();if(state[key]&&!state[slotName].mask){status('Creating the missing mask. You can cancel and use Refine or import a mask instead.');queueMasks([{key:slotName,target:state[slotName]}]);}
 };
 $('pop-height').oninput=e=>{state.popHeight=+e.target.value;sync();draw();};
+$('secondary-shape').onchange=e=>{const c=state.circle;if(e.target.value==='rounded-rectangle'&&c.shape!=='rounded-rectangle'){c.circleLayout={...c.layout};c.shape='rounded-rectangle';c.layout=c.rectLayout?{...c.rectLayout}:{...c.layout,rectHeight:rectangleHeight(c),radius:c.layout.radius??30};if(!c.rectLayout)c.layout.y=Math.max(c.layout.y,c.layout.rectHeight/2+1);}else if(e.target.value==='circle'&&c.shape==='rounded-rectangle'){c.rectLayout={...c.layout};c.shape='circle';c.layout=c.circleLayout?{...c.layout,...c.circleLayout}:{...c.layout};c.circleLayout=null;}sync();draw();status(c.shape==='rounded-rectangle'?'Rounded rectangle selected. The full secondary image is contained without cropping.':'Circle selected. Existing Circle Pop-out settings are restored.');};
+$('rect-height').oninput=e=>{state.layout.rectHeight=+e.target.value;sync();draw();};$('rect-radius').oninput=e=>{state.layout.radius=+e.target.value;sync();draw();};
 $('cutout-file').onchange=e=>{if(e.target.files[0])importCutout(e.target.files[0]);e.target.value='';};
 $('import-mask').onclick=importAdvanced;
 $('mask-template').onclick=async()=>{const s=state[$('mask-target').value].source;if(!s){status('Load the corresponding source photograph first.',true);return;}
@@ -170,14 +180,14 @@ document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copy($(b.datas
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{setMode(b.dataset.mode);sync();});
 $('before').onclick=()=>{plain=!plain;$('before').setAttribute('aria-pressed',plain);$('before').classList.toggle('selected',plain);$('before').textContent=plain?'Show effects':'Compare original';draw();};
 $('left').onclick=()=>{state.layout.x=30;sync();draw();};$('right').onclick=()=>{state.layout.x=70;sync();draw();};
-$('reset-layout').onclick=()=>{if(mode==='background')state.background.focal={x:.5,y:.5,zoom:1};else{state.layout={x:30,y:22,size:40,border:4};state.circle.focal={x:.5,y:.3,zoom:1};}sync();draw();};
-$('size').oninput=e=>{state.layout.size=+e.target.value;sync();draw();};$('zoom').oninput=e=>{currentFocal().zoom=+e.target.value;sync();draw();};
+$('reset-layout').onclick=()=>{if(mode==='background')state.background.focal={x:.5,y:.5,zoom:1};else{const c=state.circle,rectHeight=rectangleHeight(c,c.source,40);c.layout={x:30,y:c.shape==='rounded-rectangle'?Math.max(22,rectHeight/2+1):22,size:40,border:4,rectHeight,radius:30};c.focal={x:.5,y:.3,zoom:1};c.rectFocal={x:.5,y:.5,zoom:1};}sync();draw();};
+$('size').oninput=e=>{resizedLayout(state.circle,+e.target.value);sync();draw();};$('zoom').oninput=e=>{currentFocal().zoom=+e.target.value;sync();draw();};
 for(const [id,key] of [['circle-x','x'],['circle-y','y']])$(id).oninput=e=>{state.layout[key]=clamp(Number(e.target.value)||0,0,100);draw();};
 for(const [id,key] of [['focal-x','x'],['focal-y','y']])$(id).oninput=e=>{currentFocal()[key]=clamp(Number(e.target.value)||0,0,100)/100;draw();};
 for(const id of ['circle-x','circle-y','focal-x','focal-y'])$(id).onchange=sync;
 const pointers=new Map();let pinchDistance=1,pinchStart=1;
 const distance=()=>{const [a,b]=[...pointers.values()];return Math.hypot(a.x-b.x,a.y-b.y)||1;};
-const setScale=value=>{if(mode==='layout')state.layout.size=clamp(value,15,80);else currentFocal().zoom=clamp(value,1,4);};
+const setScale=value=>{if(mode==='layout')resizedLayout(state.circle,value);else currentFocal().zoom=clamp(value,1,4);};
 $('poster').onpointerdown=e=>{
   if(mode!=='background'&&pointers.size===0){const r=$('poster').getBoundingClientRect(),hit=hitCircle(state,(e.clientX-r.left)*WIDTH/r.width,(e.clientY-r.top)*HEIGHT/r.height);if(hit){selectCircle(state,hit.id,e.ctrlKey||e.metaKey||e.shiftKey);sync();draw();}}
   $('poster').setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===2){pinchDistance=distance();pinchStart=mode==='layout'?state.layout.size:currentFocal().zoom;}e.preventDefault();
@@ -185,7 +195,7 @@ $('poster').onpointerdown=e=>{
 $('poster').onpointermove=e=>{const old=pointers.get(e.pointerId);if(!old)return;const dx=(e.clientX-old.x)*WIDTH/$('poster').clientWidth,dy=(e.clientY-old.y)*HEIGHT/$('poster').clientHeight;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(pointers.size===2)setScale(pinchStart*distance()/pinchDistance);
   else if(mode==='layout'){state.layout.x=clamp(state.layout.x+dx/WIDTH*100,0,100);state.layout.y=clamp(state.layout.y+dy/HEIGHT*100,0,100);}
-  else{const t=state[mode],s=t.source;if(s){const d=WIDTH*state.layout.size/100,r=fit(s.width,s.height,mode==='background'?WIDTH:d,mode==='background'?HEIGHT:d,t.focal);t.focal.x=clamp(t.focal.x-dx/r.w,0,1);t.focal.y=clamp(t.focal.y-dy/r.h,0,1);}}
+  else{const t=state[mode],s=t.source;if(s){const rect=mode==='circle'&&t.shape==='rounded-rectangle',box=rect?roundedRect(t.layout):null,d=WIDTH*state.layout.size/100,r=mode==='background'?fit(s.width,s.height,WIDTH,HEIGHT,t.focal):rect?contain(s.width,s.height,box.w,box.h,currentFocal()):fit(s.width,s.height,d,d,t.focal),focal=currentFocal();focal.x=clamp(focal.x-dx/r.w,0,1);focal.y=clamp(focal.y-dy/r.h,0,1);}}
   sync();draw();e.preventDefault();};
 for(const name of ['pointerup','pointercancel','lostpointercapture'])$('poster').addEventListener(name,e=>pointers.delete(e.pointerId));
 $('poster').addEventListener('wheel',e=>{e.preventDefault();setScale((mode==='layout'?state.layout.size:currentFocal().zoom)*Math.exp(-e.deltaY*.002));sync();draw();},{passive:false});

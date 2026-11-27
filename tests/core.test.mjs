@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fit, circleRect, cropTags } from '../docs/js/geometry.js';
+import { fit, contain, circleRect, roundedRect, cropTags } from '../docs/js/geometry.js';
 import { dimensions } from '../docs/js/images.js';
 import { Mask, brush, keepConnected, validateMetadata } from '../docs/js/masks.js';
 import { createState, addCircle, selectCircle, removeCircle, reorderCircle, bulkEffect, hitCircle, projectEstimate, projectBudget, missingMasks } from '../docs/js/state.js';
@@ -30,6 +30,23 @@ test('cover geometry preserves aspect and clamps focal points without empty bars
 test('left and right use the same canonical radius; existing tag format retained',()=>{
   const l=circleRect({x:30,y:22,size:40}),r=circleRect({x:70,y:22,size:40});assert.equal(l.w,432);assert.equal(r.x-l.x,432);assert.equal(l.y,r.y);
   const f={x:.5,y:.3,zoom:1};assert.deepEqual(cropTags({background:{focal:f},circle:{focal:f},layout:{x:30,y:22,size:40},pop:false,popHeight:50}),{background:'[b:50,30,1.00]',circle:'[c:50,30,1.00,40,30,22,0,50]'});
+});
+test('Rounded Rectangle defaults stay additive and source images remain fully contained at portrait, landscape and square ratios',()=>{
+  const s=createState(),c=s.circle;assert.equal(c.shape,'circle');assert.deepEqual(circleRect(c.layout),{x:108,y:81,w:432,h:432});
+  c.shape='rounded-rectangle';c.layout.rectHeight=64;const frame=roundedRect(c.layout);assert.deepEqual(frame,{x:108,y:-135,w:432,h:864});
+  for(const [w,h] of [[400,800],[800,400],[600,600]]){
+    const r=contain(w,h,frame.w,frame.h,{x:.5,y:.5,zoom:1});
+    assert.ok(r.x>=0&&r.y>=0&&r.x+r.w<=frame.w&&r.y+r.h<=frame.h);
+    assert.ok(Math.abs(r.w/r.h-w/h)<1e-10);
+  }
+  c.source={width:400,height:800};assert.deepEqual(hitCircle(s,120,0),c);
+});
+test('Rounded Rectangle hit area, shape-specific Pop-out controls and Smart Foreground masks preserve Circle defaults',()=>{
+  const s=createState(),c=s.circle;c.source={width:100,height:100};c.shape='rounded-rectangle';c.pop=true;c.smart=true;
+  assert.deepEqual(missingMasks(s),['shared background foreground']);assert.equal(hitCircle(s,324,297),c);assert.equal(hitCircle(s,50,50),undefined);
+  bulkEffect(s,'pop',false);assert.equal(c.pop,true,'bulk Pop-out controls do not change rectangle settings');
+  c.shape='circle';assert.deepEqual(missingMasks(s),[`${c.label} Pop-out`,'shared background foreground']);
+  const legacy={...c};delete legacy.shape;s.circles=[legacy];s.activeId=legacy.id;s.selectedIds=new Set([legacy.id]);assert.deepEqual(missingMasks(s),[`${legacy.label} Pop-out`,'shared background foreground']);
 });
 test('mask validation binds exact source bytes, oriented size and encoding',()=>{
   const s={hash:'abc',width:707,height:1000},m={version:1,coordinates:'oriented-full-source',orientation:'browser-exif-normalized',encoding:'gray8',sourceSha256:'abc',sourceWidth:707,sourceHeight:1000};
