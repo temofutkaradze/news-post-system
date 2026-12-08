@@ -6,36 +6,18 @@ const RUNTIME = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
 const MODELS = 'https://staticimgly.com/@imgly/background-removal-data/1.5.5/dist/';
 const SIZE = 1024;
 
-// Model files are kept on the device, so they are downloaded once. The version is pinned
-// and the pieces are named by their content, so a stored copy never goes stale.
-const STORE = 'isnet-1.5.5';
-let downloaded = false;
-
-async function file(name, size) {
-  const url = new URL(name, MODELS).href;
-  let store;
-  try {
-    store = await caches.open(STORE);
-    const saved = await (await store.match(url))?.blob();
-    if (saved && (size === undefined || saved.size === size)) return saved;
-  } catch { /* storage unavailable, e.g. private browsing: download instead */ }
-  downloaded = true;
-  const response = await fetch(url);
-  if (!response.ok) throw Error('The model could not be downloaded.');
-  const blob = await response.blob();
-  if (size !== undefined && blob.size !== size) throw Error('The model download was incomplete.');
-  try { await store?.put(url, new Response(blob)); } catch { /* no room: it still works, just not saved */ }
-  return blob;
-}
-
-async function loadModel(name) {
-  const entry = JSON.parse(await (await file('resources.json')).text())[`/models/${name}`];
+async function downloadModel(name) {
+  const response = await fetch(new URL('resources.json', MODELS));
+  if (!response.ok) throw Error('The model list could not be downloaded.');
+  const entry = (await response.json())[`/models/${name}`];
   if (!entry) throw Error('The model is missing from the model list.');
   let received = 0;
   const parts = await Promise.all(entry.chunks.map(async chunk => {
-    const size = chunk.offsets[1] - chunk.offsets[0], blob = await file(chunk.hash, size);
+    const part = await fetch(new URL(chunk.hash, MODELS));
+    const blob = await part.blob(), size = chunk.offsets[1] - chunk.offsets[0];
+    if (!part.ok || blob.size !== size) throw Error('The model download was incomplete.');
     received += size;
-    if (downloaded) self.postMessage({ kind: 'progress', downloading: true, percent: Math.round(received / entry.size * 100) });
+    self.postMessage({ kind: 'progress', downloading: true, percent: Math.round(received / entry.size * 100) });
     return blob;
   }));
   return new Blob(parts).arrayBuffer();
@@ -61,13 +43,13 @@ self.onmessage = async ({ data }) => {
     const threads = !data.single && self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
     const [ort, model] = await Promise.all([
       import(`${RUNTIME}ort.wasm.min.mjs`),
-      loadModel(data.quality === 'detail' ? 'isnet_fp16' : 'isnet_quint8')
+      downloadModel(data.quality === 'detail' ? 'isnet_fp16' : 'isnet_quint8')
     ]);
     ort.env.wasm.wasmPaths = RUNTIME;
     ort.env.wasm.numThreads = threads;
     self.postMessage({ kind: 'starting', threads });
     const session = await ort.InferenceSession.create(model, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
-    self.postMessage({ kind: 'ready', threads, saved: !downloaded });
+    self.postMessage({ kind: 'ready', threads });
     self.postMessage({ kind: 'progress', downloading: false, percent: null });
 
     const bitmap = await createImageBitmap(data.blob), { width, height } = bitmap;
