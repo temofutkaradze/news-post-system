@@ -41,15 +41,17 @@ function resize(source, sw, sh, channels, dw, dh) {
 self.onmessage = async ({ data }) => {
   try {
     const threads = !data.single && self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+    const began = performance.now();
     const [ort, model] = await Promise.all([
       import(`${RUNTIME}ort.wasm.min.mjs`),
       downloadModel(data.quality === 'detail' ? 'isnet_fp16' : 'isnet_quint8')
     ]);
+    const fetched = performance.now();
     ort.env.wasm.wasmPaths = RUNTIME;
     ort.env.wasm.numThreads = threads;
     self.postMessage({ kind: 'starting', threads });
     const session = await ort.InferenceSession.create(model, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
-    self.postMessage({ kind: 'ready', threads });
+    self.postMessage({ kind: 'ready', threads, download: (fetched - began) / 1000, start: (performance.now() - fetched) / 1000 });
     self.postMessage({ kind: 'progress', downloading: false, percent: null });
 
     const bitmap = await createImageBitmap(data.blob), { width, height } = bitmap;
