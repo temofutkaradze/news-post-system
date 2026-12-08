@@ -23,7 +23,7 @@ export class Segmenter {
         else finish(error);
       };
       const start = () => {
-        const current = worker = new Worker(new URL('./segment-worker.js?v=threads-1', import.meta.url), { type: 'module' });
+        const current = worker = new Worker(new URL('./segment-worker.js?v=keep-1', import.meta.url), { type: 'module' });
         current.onmessage = ({data}) => {
           if (current !== worker) return;
           if (data.kind === 'progress') progress(data);
@@ -33,7 +33,7 @@ export class Segmenter {
             const seconds = ((performance.now() - started) / 1000).toFixed(1);
             const count = `${data.threads} thread${data.threads > 1 ? 's' : ''}`;
             const reason = data.threads > 1 ? '' : this.single ? ', several failed' : globalThis.crossOriginIsolated ? '' : ', not enabled';
-            this.details = ` (model ${seconds}s · ${count}${reason})`;
+            this.details = ` (model ${seconds}s${data.saved ? ', saved' : ', downloaded'} · ${count}${reason})`;
           }
           else if (data.kind === 'result') finish(null, data.blob);
           else if (data.kind === 'error') fail(Error('Automatic masking failed: '+data.message+' Use an imported mask or manual correction.'));

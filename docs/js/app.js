@@ -4,7 +4,7 @@ import { WIDTH, HEIGHT, clamp, fit, contain, cropTags, circleRect, roundedRect }
 import { loadImage, disposeSource, inferenceInput, save } from './images.js?v=rounded-rectangle-1';
 import { maskFromImage } from './masks.js';
 import { Renderer, exportPoster, exportCutout } from './render.js?v=white-border-1';
-import { Segmenter } from './segmentation.js?v=threads-2';
+import { Segmenter } from './segmentation.js?v=keep-1';
 import { MaskEditor } from './mask-editor.js';
 import { createState, addCircle, selectCircle, removeCircle, reorderCircle, bulkEffect, hitCircle, projectEstimate, projectBudget } from './state.js?v=white-border-1';
 import { CircleList } from './circle-list.js';
