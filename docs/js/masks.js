@@ -7,15 +7,25 @@ export class Mask {
   constructor(width, height, data = new Float32Array(width * height)) {
     this.width = width; this.height = height; this.data = data; this.dirty = true; this.history = [];
   }
+  /** Record a changed rectangle (inclusive), so painting does not rebuild the whole mask. */
+  touch(x0, y0, x1, y1) {
+    const r = this.changed;
+    this.changed = r ? { x0: Math.min(r.x0, x0), y0: Math.min(r.y0, y0), x1: Math.max(r.x1, x1), y1: Math.max(r.y1, y1) } : { x0, y0, x1, y1 };
+  }
   paintCanvas() {
-    if (!this.cache) this.cache = canvas(this.width, this.height);
-    if (this.dirty) {
-      const g = this.cache.getContext('2d'), pixels = g.createImageData(this.width, this.height);
-      for (let i = 0; i < this.data.length; i++) {
-        pixels.data[i*4] = pixels.data[i*4+1] = pixels.data[i*4+2] = 255;
-        pixels.data[i*4+3] = Math.round(clamp(this.data[i], 0, 1) * 255);
+    if (!this.cache) { this.cache = canvas(this.width, this.height); this.dirty = true; }
+    const r = this.dirty ? { x0: 0, y0: 0, x1: this.width - 1, y1: this.height - 1 } : this.changed;
+    if (r) {
+      const g = this.cache.getContext('2d'), w = r.x1 - r.x0 + 1, h = r.y1 - r.y0 + 1, pixels = g.createImageData(w, h);
+      for (let y = 0; y < h; y++) {
+        const row = (r.y0 + y) * this.width + r.x0;
+        for (let x = 0; x < w; x++) {
+          const p = (y * w + x) * 4;
+          pixels.data[p] = pixels.data[p+1] = pixels.data[p+2] = 255;
+          pixels.data[p+3] = Math.round(clamp(this.data[row + x], 0, 1) * 255);
+        }
       }
-      g.putImageData(pixels, 0, 0); this.dirty = false;
+      g.putImageData(pixels, r.x0, r.y0); this.dirty = false; this.changed = null;
     }
     return this.cache;
   }
@@ -40,18 +50,19 @@ export function brush(mask, x, y, radius, add, softness) {
     const i=yy*mask.width+xx;
     mask.data[i] = add ? Math.max(mask.data[i], coverage) : Math.min(mask.data[i], 1-coverage);
   }
-  mask.dirty=true;
+  if (minX <= maxX && minY <= maxY) mask.touch(minX, minY, maxX, maxY);
 }
 /** Optional connected-person selection. Never automatically claims to identify the intended person. */
 export function keepConnected(mask, x, y) {
   const w=mask.width, h=mask.height, seed=clamp(Math.floor(y),0,h-1)*w+clamp(Math.floor(x),0,w-1);
   if (mask.data[seed] < .35) throw Error('Click inside an opaque part of the person. Use Add to restore disconnected hands.');
   const seen=new Uint8Array(w*h), queue=new Int32Array(w*h);let head=0,tail=1;queue[0]=seed;seen[seed]=1;
+  const data=mask.data,size=w*h,visit=n=>{if(!seen[n]&&data[n]>=.1){seen[n]=1;queue[tail++]=n;}};
   while(head<tail){const i=queue[head++],xx=i%w;
-    for(const n of [xx>0?i-1:-1,xx<w-1?i+1:-1,i-w,i+w]) if(n>=0&&n<w*h&&!seen[n]&&mask.data[n]>=.1){seen[n]=1;queue[tail++]=n;}
+    if(xx>0)visit(i-1);if(xx<w-1)visit(i+1);if(i>=w)visit(i-w);if(i+w<size)visit(i+w);
   }
   // Preserve the soft fringe of the selected component, not isolated spectators.
-  for(let i=0;i<w*h;i++) if(!seen[i]) {
+  for(let i=0;i<size;i++) if(!seen[i]&&data[i]) {
     const xx=i%w,yy=Math.floor(i/w);let near=false;
     for(let dy=-2;dy<=2&&!near;dy++)for(let dx=-2;dx<=2;dx++){
       const nx=xx+dx,ny=yy+dy;if(nx>=0&&nx<w&&ny>=0&&ny<h&&seen[ny*w+nx]){near=true;break;}
