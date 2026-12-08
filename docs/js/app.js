@@ -4,7 +4,7 @@ import { WIDTH, HEIGHT, clamp, fit, contain, cropTags, circleRect, roundedRect }
 import { loadImage, disposeSource, inferenceInput, save } from './images.js?v=rounded-rectangle-1';
 import { maskFromImage } from './masks.js';
 import { Renderer, exportPoster, exportCutout } from './render.js?v=white-border-1';
-import { Segmenter } from './segmentation.js';
+import { Segmenter } from './segmentation.js?v=threads-1';
 import { MaskEditor } from './mask-editor.js';
 import { createState, addCircle, selectCircle, removeCircle, reorderCircle, bulkEffect, hitCircle, projectEstimate, projectBudget } from './state.js?v=white-border-1';
 import { CircleList } from './circle-list.js';
@@ -12,6 +12,8 @@ import { CircleList } from './circle-list.js';
 const $=id=>document.getElementById(id);
 export const state=createState();
 const renderer=new Renderer(),segmenter=new Segmenter();
+// Several masking threads need these headers; they apply from the next visit.
+navigator.serviceWorker?.register(new URL('../isolation-worker.js',import.meta.url)).catch(()=>{});
 let mode='layout',plain=false,frame=0,busy=false,exporting=false,jobRevision=0;
 let pendingMasks=[],draining=false,queueRevision=0;
 const editor=new MaskEditor($('mask-editor'),()=>{sync();draw();});

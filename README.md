@@ -13,7 +13,7 @@
 - **Refine** offers Add, Erase, adjustable softness/size, zoom/pan, one-operation Undo and explicit connected-person selection. Check detached fingers and spectators; automatic masks are not infallible.
 - Import aligned transparent circle cutouts, or full-source MODNet grayscale masks with source-bound metadata. Final RGB always comes from the original photograph, never the model output or a recompressed JPEG.
 - Download the **complete poster** as 1080×1350 or 2160×2700 PNG, or high-quality JPEG. Transparent circle cutout download is a separate action. The 2× canvas does not create new source detail.
-- Manual/import editing never loads a model or sends photos elsewhere. Automatic processing downloads pinned third-party code/model assets and runs locally in a disposable worker.
+- Manual/import editing never loads a model or sends photos elsewhere. Automatic processing downloads pinned third-party code/model assets and runs locally in a disposable worker. From the second visit on, supported browsers use several CPU threads (`docs/isolation-worker.js` adds the two headers this needs).
 
 The legacy crop picker is preserved at [docs/legacy-crop-picker.html](docs/legacy-crop-picker.html). Crop tags remain available; the unchanged n8n workflow below does **not** reproduce browser-only masks or Smart Foreground. Use the editor's final-image download for those effects.
 

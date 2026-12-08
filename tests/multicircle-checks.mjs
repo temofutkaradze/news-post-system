@@ -47,7 +47,7 @@ export async function checkMultiCircle(page,photo,check){
   assert.equal(await page.evaluate(async()=>(await import(document.querySelector('script[type=module]').src)).state.activeId),ids[0]);
   check('Five circles supported; list/canvas selection, per-circle and bulk effects, layer ordering, deletion cleanup, honest legacy tags');
   await page.evaluate(()=>{window.originalWorker=Worker;window.modelStarts=0;window.Worker=class extends window.originalWorker{postMessage(...args){window.modelStarts++;return super.postMessage(...args);}};});
-  await page.route('**/js/segment-worker.js',route=>route.fulfill({contentType:'text/javascript',body:`self.onmessage=({data})=>setTimeout(()=>self.postMessage({kind:'result',blob:data.blob}),350);`}));
+  await page.route('**/js/segment-worker.js*',route=>route.fulfill({contentType:'text/javascript',body:`self.onmessage=({data})=>setTimeout(()=>self.postMessage({kind:'result',blob:data.blob}),350);`}));
   await page.evaluate(async()=>{const{state}=await import(document.querySelector('script[type=module]').src);state.background.mask.dispose();state.background.mask=null;for(const c of state.circles)c.smart=false;});
   await page.locator(`[data-circle-id="${ids[0]}"] .circle-choice`).click();await page.locator('#smart-toggle').check();
   await page.locator(`[data-circle-id="${ids[1]}"] .circle-choice`).click();await page.locator('#smart-toggle').check();
@@ -60,7 +60,7 @@ export async function checkMultiCircle(page,photo,check){
   const queueResult=await page.evaluate(async()=>({starts:window.modelStarts,circles:(await import(document.querySelector('script[type=module]').src)).state.circles.map(c=>({id:c.id,hasMask:!!c.mask,pop:c.pop})),status:document.getElementById('status').textContent}));
   assert.equal(queueResult.starts,3,JSON.stringify(queueResult));
   assert.equal(await page.evaluate(async()=>{const{state}=await import(document.querySelector('script[type=module]').src);return state.circles[0].mask!==state.circles[1].mask;}),true);
-  await page.unroute('**/js/segment-worker.js');await page.evaluate(()=>window.Worker=window.originalWorker);check('Mock-worker regression: one shared background inference, only missing per-circle masks, sequential bulk processing');
+  await page.unroute('**/js/segment-worker.js*');await page.evaluate(()=>window.Worker=window.originalWorker);check('Mock-worker regression: one shared background inference, only missing per-circle masks, sequential bulk processing');
   while(await page.locator('.circle-item').count()>1){await page.locator('.circle-choice').first().click();await page.click('#remove-circle');}
   await page.evaluate(async()=>{const{state}=await import(document.querySelector('script[type=module]').src);state.circle.pop=state.circle.smart=false;});
   await page.click('[data-mode="circle"]');await page.click('#reset-layout');

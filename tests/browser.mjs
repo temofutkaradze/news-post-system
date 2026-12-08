@@ -25,7 +25,7 @@ let browser;const report={checks:[],errors:[],externalRequests:[],downloads:[]};
 const check=(name)=>{report.checks.push(name);console.log('PASS '+name);};
 try{
   browser=await chromium.launch({headless:true,args:['--renderer-process-limit=1','--disable-gpu']});
-  const page=await browser.newPage({viewport:{width:1280,height:950}});page.setDefaultTimeout(20000);
+  const page=await browser.newPage({viewport:{width:1280,height:950},serviceWorkers:'block'});page.setDefaultTimeout(20000);
   const base=process.env.STUDIO_BASE_URL||`http://127.0.0.1:${server.address().port}/`;
   page.on('pageerror',e=>report.errors.push(e.message));page.on('request',r=>{const url=new URL(r.url()),localBlob=url.protocol==='blob:'&&url.origin===new URL(base).origin;if(!r.url().startsWith(base)&&!localBlob)report.externalRequests.push(r.url());});
   await page.goto(base);await page.waitForFunction(()=>document.getElementById('background-tag').value);
@@ -116,14 +116,14 @@ try{
   await page.waitForTimeout(100);
   assert.equal(await page.evaluate(async()=>(await import(document.querySelector('script[type=module]').src)).state.background.source.file.name),'new.png');check('Stale photo decode cannot replace the latest upload');
   // Deterministic worker protocol fixture: not a claim of model inference/quality.
-  await page.route('**/js/segment-worker.js',route=>route.fulfill({contentType:'text/javascript',body:`self.onmessage=({data})=>setTimeout(()=>self.postMessage({kind:'result',blob:data.blob}),400);`}));
+  await page.route('**/js/segment-worker.js*',route=>route.fulfill({contentType:'text/javascript',body:`self.onmessage=({data})=>setTimeout(()=>self.postMessage({kind:'result',blob:data.blob}),400);`}));
   await page.click('#process-background');await page.waitForFunction(()=>!document.querySelector('#cancel').hidden);await page.click('#cancel');
   assert.equal(await page.evaluate(async()=>(await import(document.querySelector('script[type=module]').src)).state.background.mask),null);check('Cancellation terminates a pending worker and preserves current state');
   await page.click('#process-background');await page.waitForFunction(()=>!document.querySelector('#cancel').hidden);
   await page.locator('#background-file').setInputFiles({...photo,name:'replacement.png'});
   await page.waitForFunction(()=>window.testState.background.source.file.name==='replacement.png');
   await page.waitForTimeout(500);assert.equal(await page.evaluate(async()=>(await import(document.querySelector('script[type=module]').src)).state.background.mask),null);check('Replacing a photo invalidates pending segmentation');
-  await page.unroute('**/js/segment-worker.js');
+  await page.unroute('**/js/segment-worker.js*');
   await checkMultiCircle(page,photo,check);
   for(const width of [390,820]){await page.setViewportSize({width,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));const toolbar=await page.locator('#modes').boundingBox(),photo=await page.locator('#poster').boundingBox();assert.ok(toolbar.y+toolbar.height<=photo.y);await page.evaluate(()=>scrollTo(0,500));assert.ok(await page.evaluate(()=>scrollY>0));await page.evaluate(()=>scrollTo(0,0));}
   await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(output,'mobile-editor.png'),fullPage:true});check('Mobile and tablet use normal page scrolling with toolbar above the image');
@@ -155,10 +155,10 @@ try{
   assert.deepEqual(report.errors,[]);assert.deepEqual(report.externalRequests,[]);check('No browser errors or third-party requests during manual/import editing');
   if(process.env.STUDIO_PROBE==='1'){
     const probe=await page.evaluate(()=>new Promise(resolve=>{
-      const url=URL.createObjectURL(new Blob([`import {segmentForeground} from 'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm';self.postMessage(typeof segmentForeground);`],{type:'text/javascript'}));
+      const url=URL.createObjectURL(new Blob([`import {InferenceSession} from 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.mjs';self.postMessage(typeof InferenceSession.create);`],{type:'text/javascript'}));
       const worker=new Worker(url,{type:'module'}),done=result=>{clearTimeout(timer);worker.terminate();URL.revokeObjectURL(url);resolve(result);};
       const timer=setTimeout(()=>done('timeout'),30000);worker.onmessage=e=>done(e.data);worker.onerror=e=>done(e.message);
-    }));report.maskingWorkerImport=probe;assert.equal(probe,'function');check('Real pinned ISNet library loads inside a disposable module worker (no inference)');
+    }));report.maskingWorkerImport=probe;assert.equal(probe,'function');check('Real pinned ONNX Runtime loads inside a disposable module worker (no inference)');
   }
 }finally{
   await browser?.close();server.close();report.elapsedMs=Math.round(performance.now()-started);await fs.writeFile(path.join(output,'browser-report.json'),JSON.stringify(report,null,2));
