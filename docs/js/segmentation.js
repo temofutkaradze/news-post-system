@@ -8,6 +8,8 @@ export class Segmenter {
     if (!globalThis.Worker || !globalThis.WebAssembly) return Promise.reject(Error('Automatic masking is unsupported here. Import a mask or use the correction brush.'));
     return new Promise((resolve, reject) => {
       let worker, watchdog, finished = false, threads = 1;
+      const started = performance.now();
+      this.details = ''; // how long the model took to get ready, and on how many threads
       const active = { cancel: () => finish(new DOMException('Processing cancelled', 'AbortError')) };
       const finish = (error, result) => {
         if (finished) return; finished = true; clearTimeout(timeout); clearTimeout(watchdog); worker.terminate();
@@ -26,7 +28,13 @@ export class Segmenter {
           if (current !== worker) return;
           if (data.kind === 'progress') progress(data);
           else if (data.kind === 'starting') { threads = data.threads; if (threads > 1) watchdog = setTimeout(() => fail(), THREAD_START_LIMIT); }
-          else if (data.kind === 'ready') clearTimeout(watchdog);
+          else if (data.kind === 'ready') {
+            clearTimeout(watchdog);
+            const seconds = ((performance.now() - started) / 1000).toFixed(1);
+            const count = `${data.threads} thread${data.threads > 1 ? 's' : ''}`;
+            const reason = data.threads > 1 ? '' : this.single ? ', several failed' : globalThis.crossOriginIsolated ? '' : ', not enabled';
+            this.details = ` (model ${seconds}s · ${count}${reason})`;
+          }
           else if (data.kind === 'result') finish(null, data.blob);
           else if (data.kind === 'error') fail(Error('Automatic masking failed: '+data.message+' Use an imported mask or manual correction.'));
         };

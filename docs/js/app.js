@@ -4,7 +4,7 @@ import { WIDTH, HEIGHT, clamp, fit, contain, cropTags, circleRect, roundedRect }
 import { loadImage, disposeSource, inferenceInput, save } from './images.js?v=rounded-rectangle-1';
 import { maskFromImage } from './masks.js';
 import { Renderer, exportPoster, exportCutout } from './render.js?v=white-border-1';
-import { Segmenter } from './segmentation.js?v=threads-1';
+import { Segmenter } from './segmentation.js?v=threads-2';
 import { MaskEditor } from './mask-editor.js';
 import { createState, addCircle, selectCircle, removeCircle, reorderCircle, bulkEffect, hitCircle, projectEstimate, projectBudget } from './state.js?v=white-border-1';
 import { CircleList } from './circle-list.js';
@@ -114,7 +114,7 @@ async function process(key,target){
     const mask=await maskFromImage(blob,source,{region:input.region});
     if(id!==jobRevision||revision!==target.revision){mask.dispose();return;}
     installMask(target,mask);
-    status(`${key==='circle'?target.label:'Shared background'} mask ready in ${((performance.now()-started)/1000).toFixed(1)}s. Enable ${key==='circle'?'Circle Pop-out':'Smart Foreground on the intended circles'} and inspect edges. Refine repairs the mask without changing photo pixels.`);
+    status(`${key==='circle'?target.label:'Shared background'} mask ready in ${((performance.now()-started)/1000).toFixed(1)}s${segmenter.details}. Enable ${key==='circle'?'Circle Pop-out':'Smart Foreground on the intended circles'} and inspect edges. Refine repairs the mask without changing photo pixels.`);
     return true;
   }catch(error){if(id===jobRevision)status(error.name==='AbortError'?'Processing cancelled. Your previous mask is safe.':error.message,error.name!=='AbortError');}
   finally{if(id===jobRevision){busy=false;sync();}}
