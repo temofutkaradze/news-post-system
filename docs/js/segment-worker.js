@@ -6,21 +6,48 @@ const RUNTIME = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
 const MODELS = 'https://staticimgly.com/@imgly/background-removal-data/1.5.5/dist/';
 const SIZE = 1024;
 
-async function downloadModel(name) {
-  const response = await fetch(new URL('resources.json', MODELS));
-  if (!response.ok) throw Error('The model list could not be downloaded.');
-  const entry = (await response.json())[`/models/${name}`];
+// Model files can be kept on the device. The version is pinned and the pieces are named
+// by their content, so a stored copy never goes stale. Storage is optional everywhere:
+// any failure or delay just means downloading, and saving happens after the mask is sent.
+const STORE = 'isnet-1.5.5-v2';
+const unsaved = [];
+let downloaded = false;
+const soon = promise => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(Error('slow storage')), 4000))]);
+
+async function file(name, size, store) {
+  const url = new URL(name, MODELS).href;
+  if (store) try {
+    const saved = await soon(caches.open(STORE).then(cache => cache.match(url)).then(response => response?.blob()));
+    if (saved && (size === undefined || saved.size === size)) return saved;
+  } catch { /* download instead */ }
+  downloaded = true;
+  const response = await fetch(url);
+  if (!response.ok) throw Error('The model could not be downloaded.');
+  const blob = await response.blob();
+  if (size !== undefined && blob.size !== size) throw Error('The model download was incomplete.');
+  if (store) unsaved.push([url, blob]);
+  return blob;
+}
+
+async function loadModel(name, store) {
+  const entry = JSON.parse(await (await file('resources.json', undefined, store)).text())[`/models/${name}`];
   if (!entry) throw Error('The model is missing from the model list.');
   let received = 0;
   const parts = await Promise.all(entry.chunks.map(async chunk => {
-    const part = await fetch(new URL(chunk.hash, MODELS));
-    const blob = await part.blob(), size = chunk.offsets[1] - chunk.offsets[0];
-    if (!part.ok || blob.size !== size) throw Error('The model download was incomplete.');
+    const size = chunk.offsets[1] - chunk.offsets[0], blob = await file(chunk.hash, size, store);
     received += size;
-    self.postMessage({ kind: 'progress', downloading: true, percent: Math.round(received / entry.size * 100) });
+    if (downloaded) self.postMessage({ kind: 'progress', downloading: true, percent: Math.round(received / entry.size * 100) });
     return blob;
   }));
   return new Blob(parts).arrayBuffer();
+}
+
+async function save() {
+  try {
+    await caches.delete('isnet-1.5.5'); // copy left by an earlier version
+    const cache = await caches.open(STORE);
+    for (const [url, blob] of unsaved) await cache.put(url, new Response(blob));
+  } catch { /* no room or not allowed: it will download again next time */ }
 }
 
 function resize(source, sw, sh, channels, dw, dh) {
@@ -44,14 +71,14 @@ self.onmessage = async ({ data }) => {
     const began = performance.now();
     const [ort, model] = await Promise.all([
       import(`${RUNTIME}ort.wasm.min.mjs`),
-      downloadModel(data.quality === 'detail' ? 'isnet_fp16' : 'isnet_quint8')
+      loadModel(data.quality === 'detail' ? 'isnet_fp16' : 'isnet_quint8', data.store)
     ]);
     const fetched = performance.now();
     ort.env.wasm.wasmPaths = RUNTIME;
     ort.env.wasm.numThreads = threads;
     self.postMessage({ kind: 'starting', threads });
     const session = await ort.InferenceSession.create(model, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
-    self.postMessage({ kind: 'ready', threads, download: (fetched - began) / 1000, start: (performance.now() - fetched) / 1000 });
+    self.postMessage({ kind: 'ready', threads, saved: !downloaded, download: (fetched - began) / 1000, start: (performance.now() - fetched) / 1000 });
     self.postMessage({ kind: 'progress', downloading: false, percent: null });
 
     const bitmap = await createImageBitmap(data.blob), { width, height } = bitmap;
@@ -67,6 +94,8 @@ self.onmessage = async ({ data }) => {
     for (let i = 0; i < full.length; i++) image.data[i * 4 + 3] = full[i];
     context.putImageData(image, 0, 0);
     self.postMessage({ kind: 'result', blob: await canvas.convertToBlob({ type: 'image/png' }) });
+    await save();
+    self.postMessage({ kind: 'done' });
   } catch (error) {
     self.postMessage({ kind: 'error', message: String(error?.message || error).slice(0, 350) });
   }
